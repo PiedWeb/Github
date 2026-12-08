@@ -4,16 +4,47 @@ declare(strict_types=1);
 
 namespace PiedWeb\Github\Test;
 
+use PHPUnit\Framework\TestCase;
 use PiedWeb\Github\ExtractRepoMetaData;
 
-class ExampleTest extends \PHPUnit\Framework\TestCase
+final class ExtractRepoMetaDataTest extends TestCase
 {
-    public function testTrueIsTrue()
+    /** @dataProvider repositoryPages */
+    public function testRepositoryMetadata(string $html, ?string $stars, string $description): void
     {
-        $github = new ExtractRepoMetaData('https://github.com/PiedWeb/CMS');
+        $repository = $this->getMockBuilder(ExtractRepoMetaData::class)
+            ->setConstructorArgs(['https://github.com/PiedWeb/CMS'])
+            ->onlyMethods(['fetchHtml'])
+            ->getMock();
+        $repository->expects(self::once())->method('fetchHtml')->willReturn($html);
 
-        $this->assertSame('CMS', $github->getName());
-        $this->assertTrue($github->getStars() > 1);
-        $this->assertTrue(strlen($github->getDescription()) > 1);
+        self::assertSame('CMS', $repository->getName());
+        self::assertSame($stars, $repository->getStars());
+        self::assertSame($description, $repository->getDescription());
+    }
+
+    public function repositoryPages(): array
+    {
+        $script = '<script type="application/json" data-target="react-app.embeddedData">';
+
+        return [
+            'repository sidebar' => [
+                $script.'{"payload":{"sidebarAbout":{"description":"Content & design","stargazerCount":0}}}</script>',
+                '0',
+                'Content & design',
+            ],
+            'embedded repository overview' => [
+                $script.'{"payload":{"codeViewRepoRoute":{"overview":{"sidebarAboutData":'
+                    .'{"description":"An example repository","stargazerCount":7}}}}}</script>',
+                '7',
+                'An example repository',
+            ],
+            'legacy markup' => [
+                $script.'unavailable</script><p class="f4">An older page</p><a href="/PiedWeb/CMS/stargazers"> 5 </a>',
+                '5',
+                'An older page',
+            ],
+            'metadata missing' => ['<main>Repository</main>', null, ''],
+        ];
     }
 }
